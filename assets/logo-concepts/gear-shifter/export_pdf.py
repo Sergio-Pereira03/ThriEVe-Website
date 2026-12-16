@@ -151,7 +151,12 @@ def timed(msg, t0): print("  %-28s %.1fs" % (msg, time.time()-t0)); return time.
 def build_pdf(bg, fn):
     ops.clear(); w = COL["white"]
     if bg: ops.append(COL["grey"] + "\n0 0 %.3f %.3f re\nf" % (W*K, H*K))
-    for x, y, bw, bh in G["bars"]: paint(w, [[(x, y), (x+bw, y), (x+bw, y+bh), (x, y+bh)]], "f")
+    for x, y, bw, bh in G["bars"]:                      # rounded bars (cubic Bezier ends)
+        r = G["bar_r"]; kk = .5523*r; pp = lambda a_, b_: P(a_, b_)
+        ops.append(w + "\n" + pp(x+r, y) + " m " + pp(x+bw-r, y) + " l " + pp(x+bw-r+kk, y) + " " + pp(x+bw, y+r-kk) + " " + pp(x+bw, y+r) + " c " +
+                   pp(x+bw, y+bh-r) + " l " + pp(x+bw, y+bh-r+kk) + " " + pp(x+bw-r+kk, y+bh) + " " + pp(x+bw-r, y+bh) + " c " +
+                   pp(x+r, y+bh) + " l " + pp(x+r-kk, y+bh) + " " + pp(x, y+bh-r+kk) + " " + pp(x, y+bh-r) + " c " +
+                   pp(x, y+r) + " l " + pp(x, y+r-kk) + " " + pp(x+r-kk, y) + " " + pp(x+r, y) + " c h\nf")
     for cons in CACHE["num"]: paint(w, cons["band"]); paint(w, cons["core"])
     paint(w, CACHE["opd"]); paint(w, CACHE["drop_band1"]); paint(w, CACHE["drop_band2"])
     sx, sy, segs, wd = G["snow"]; h = wd/2; rects = []
