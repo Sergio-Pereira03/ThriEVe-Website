@@ -105,7 +105,8 @@ def build(bg=True):
         fx = lambda gx, gy: ((gx - cxg)*s*SXF + x, y + (max(ys) - gy)*s)
         glyphs.append(to_path(cons, fx)); GEO['num'].append([[fx(px, py) + (on,) for px, py, on in k] for k in cons])
     for x, ch in zip(cols[:3], "135"): put(ch, x, NT)
-    for x, ch in zip(cols[:3], "24R"): put(ch, x, NB)
+    for x, ch in zip(cols[:2], "24"): put(ch, x, NB)
+    put("R", cols[2], NB + (NH - 105)/2, 105)      # R is the same height as the rain+snow stack, centred in the row
     gid = "".join(f'<clipPath id="gc{i}"><path d="{d}"/></clipPath>' for i, d in enumerate(glyphs))
     fills = "".join(f'<path d="{d}"/>' for d in glyphs)
     cut = "".join(f'<path d="{d}"/>' for d in glyphs)
