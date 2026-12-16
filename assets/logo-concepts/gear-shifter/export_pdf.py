@@ -3,7 +3,7 @@ The inline lines of the numbers / drop are true cut-outs (computed inset outline
 usage: py export_pdf.py [page_height_in_pt=612]      (612 pt = 8.5 in, the height of the box template)"""
 import os, sys, math, re, zlib, time
 OUT = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, OUT)
-import make_gear_logo as M
+M = __import__(os.environ.get('GEO_MODULE', 'make_gear_logo'))
 M.build(False); G = M.GEO
 W, H = G["W"], G["H"]; K = float(sys.argv[1]) / H if len(sys.argv) > 1 else 612.0 / H
 S = 6                                    # raster px per design unit used to compute the inset outlines
@@ -151,7 +151,15 @@ def timed(msg, t0): print("  %-28s %.1fs" % (msg, time.time()-t0)); return time.
 def build_pdf(bg, fn):
     ops.clear(); w = COL["white"]
     if bg: ops.append(COL["grey"] + "\n0 0 %.3f %.3f re\nf" % (W*K, H*K))
-    for x, y, bw, bh in G["bars"]:                      # rounded bars (cubic Bezier ends)
+    for cmds, rule in G.get("vec", []):                   # generic vector shapes (H-pattern gate)
+        o = []
+        for c in cmds:
+            if c[0] == "M": o.append(P(c[1], c[2]) + " m")
+            elif c[0] == "L": o.append(P(c[1], c[2]) + " l")
+            elif c[0] == "C": o.append(" ".join(P(c[i], c[i+1]) for i in (1, 3, 5)) + " c")
+            else: o.append("h")
+        ops.append(w + "\n" + "\n".join(o) + "\n" + rule)
+    for x, y, bw, bh in G.get("bars", []):                      # rounded bars (cubic Bezier ends)
         r = G["bar_r"]; kk = .5523*r; pp = lambda a_, b_: P(a_, b_)
         ops.append(w + "\n" + pp(x+r, y) + " m " + pp(x+bw-r, y) + " l " + pp(x+bw-r+kk, y) + " " + pp(x+bw, y+r-kk) + " " + pp(x+bw, y+r) + " c " +
                    pp(x+bw, y+bh-r) + " l " + pp(x+bw, y+bh-r+kk) + " " + pp(x+bw-r+kk, y+bh) + " " + pp(x+bw-r, y+bh) + " c " +
@@ -198,5 +206,6 @@ loc = cubic((0, -22), (10, -8), (15, 0), (15, 8)) + [(15*math.cos(math.radians(a
 drop = [(dx+x*sD, dy+y*sD) for x, y in loc]
 CACHE["drop_band1"] = [drop] + inset([drop], t)
 CACHE["drop_band2"] = inset([drop], t+gp) + inset([drop], t+gp+c); t0 = timed("drop", t0)
-build_pdf(True, "thrieve-gear-hub-box-print-proof-on-grey.pdf")
-build_pdf(False, "thrieve-gear-hub-box-print-artwork.pdf")
+PFX = os.environ.get("OUT_PREFIX", "thrieve-gear-hub-box")
+build_pdf(True, PFX + "-print-proof-on-grey.pdf")
+build_pdf(False, PFX + "-print-artwork.pdf")
