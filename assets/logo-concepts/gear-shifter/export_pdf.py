@@ -1,9 +1,9 @@
 """Print-ready vector PDF of the ThriEVe gear-shifter design (pure stdlib).
 The inline lines of the numbers / drop are true cut-outs (computed inset outlines), no masks or strokes.
-usage: py export_pdf.py [page_height_in_pt=612]      (612 pt = 8.5 in, the height of the box template)"""
+usage: [GEO_MODULE=make_alt_v1 OUT_PREFIX=thrieve-alt-v1] py export_pdf.py [page_height_in_pt=612]   (defaults: make_base_v2 / thrieve-base-v2; 612 pt = 8.5 in, the box template height)"""
 import os, sys, math, re, zlib, time
 OUT = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, OUT)
-M = __import__(os.environ.get('GEO_MODULE', 'make_gear_logo'))
+M = __import__(os.environ.get('GEO_MODULE', 'make_base_v2'))
 M.build(False); G = M.GEO
 W, H = G["W"], G["H"]; K = float(sys.argv[1]) / H if len(sys.argv) > 1 else 612.0 / H
 S = 6                                    # raster px per design unit used to compute the inset outlines
@@ -206,6 +206,6 @@ loc = cubic((0, -22), (10, -8), (15, 0), (15, 8)) + [(15*math.cos(math.radians(a
 drop = [(dx+x*sD, dy+y*sD) for x, y in loc]
 CACHE["drop_band1"] = [drop] + inset([drop], t)
 CACHE["drop_band2"] = inset([drop], t+gp) + inset([drop], t+gp+c); t0 = timed("drop", t0)
-PFX = os.environ.get("OUT_PREFIX", "thrieve-gear-hub-box")
+PFX = os.environ.get("OUT_PREFIX", "thrieve-base-v2")
 build_pdf(True, PFX + "-print-proof-on-grey.pdf")
 build_pdf(False, PFX + "-print-artwork.pdf")

@@ -1,8 +1,8 @@
 """ThriEVe gear-shifter logo (Kingshift-style H-pattern): 1 3 5 OPD / THRIEVE / 2 4 R rain+snow.
-usage: py make_gear_logo.py   -> writes SVGs next to this script.  Pure stdlib."""
+usage: py make_alt_v1.py   -> writes SVGs next to this script.  Pure stdlib."""
 import math, os, re
 OUT = os.path.dirname(os.path.abspath(__file__))
-W, H = 420, 641
+W, H = 420, 612
 BG, WHITE, ORANGE, TEAL = "#717276", "#ffffff", "#f2501e", "#1cb9dc"
 ORANGE_PDF = "#ff2b00"
 
@@ -65,25 +65,34 @@ def pd(p, closed=False):
     return "M" + " L".join("%.2f %.2f" % q for q in p) + (" Z" if closed else "")
 
 GEO = {}   # final geometry, read by export_pdf.py
+KAP = 0.5523
+def rrect_cmds(x, y, w, h, r):
+    k = KAP*r
+    return [("M", x+r, y), ("L", x+w-r, y), ("C", x+w-r+k, y, x+w, y+r-k, x+w, y+r), ("L", x+w, y+h-r), ("C", x+w, y+h-r+k, x+w-r+k, y+h, x+w-r, y+h),
+            ("L", x+r, y+h), ("C", x+r-k, y+h, x, y+h-r+k, x, y+h-r), ("L", x, y+r), ("C", x, y+r-k, x+r-k, y, x+r, y), ("Z",)]
+def rail_cmds(x, y_in, y_out, w):
+    """rail with a straight end at y_in (touches the crossbar) and a round end at y_out"""
+    r = w/2; k = KAP*r; s = 1 if y_out > y_in else -1; yc = y_out - s*r
+    return [("M", x-r, y_in), ("L", x-r, yc), ("C", x-r, yc+s*k, x-k, y_out, x, y_out), ("C", x+k, y_out, x+r, yc+s*k, x+r, yc), ("L", x+r, y_in), ("Z",)]
+def cmds_d(c):
+    return " ".join(f"{t[0]}" + " ".join("%.2f" % v for v in t[1:]) for t in c)
 
 def build(bg=True):
     cx = W/2
     cols = [cx-150, cx-50, cx+50, cx+150]
-    NT, NB = 28, 483                 # numeral rows (100 tall)
-    BT, BB = 168, 393                # bar rows
-    BH = 80; BWID = 12
-    SH = 28; RH = 105                # shorter bars (OPD / symbols / R) and the smaller R
-    top_bars = [(BT, BH), (BT, BH), (BT, BH), (BT+SH, BH-SH)]       # (y, height): OPD bar is shortened from the outer end
-    bot_bars = [(BB, BH), (BB, BH), (BB, BH-SH), (BB, BH-SH)]       # R and symbol bars shortened
-    BAR_E = BB + BH - SH                                              # bottom end of the shortened bars
-    NBs = NB - SH                                                     # glyph row for the shortened bottom bars
+    NH = 130; NT = 28; BWID = 12; RL = 70; BOXH = 136; STK = 6; BOXR = 16
+    RT = NT + NH + 10                   # top end of the top rails
+    BXT = RT + RL; BXB = BXT + BOXH     # crossbar plate (frames the logo)
+    NB = BXB + RL + 10                  # bottom glyph row
+    BW = 2*150 + BWID + 2*22            # plate width
     sv = []
     if bg: sv.append(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
-    sv.append(f'<g id="bars" fill="{WHITE}">')
-    for x, (ty_, th_), (by_, bh_) in zip(cols, top_bars, bot_bars):
-        sv.append(f'<rect x="{x-BWID/2}" y="{ty_}" width="{BWID}" height="{th_}" rx="{BWID/2}"/><rect x="{x-BWID/2}" y="{by_}" width="{BWID}" height="{bh_}" rx="{BWID/2}"/>')
-    sv.append('</g>')
-    GEO.clear(); GEO.update(W=W, H=H, BG=BG, bars=[(x-BWID/2, y, BWID, h) for x, tb, bb in zip(cols, top_bars, bot_bars) for (y, h) in (tb, bb)], bar_r=BWID/2, num=[], opd=[])
+    plate = rrect_cmds(cx-BW/2, BXT, BW, BOXH, BOXR) + rrect_cmds(cx-BW/2+STK, BXT+STK, BW-2*STK, BOXH-2*STK, BOXR-STK)
+    vec = [(plate, "f*")]
+    for x in cols:
+        vec.append((rail_cmds(x, BXT+STK/2, RT, BWID), "f")); vec.append((rail_cmds(x, BXB-STK/2, BXB+RL, BWID), "f"))
+    sv.append(f'<g id="gate" fill="{WHITE}"><path fill-rule="evenodd" d="{cmds_d(plate)}"/>' + "".join(f'<path d="{cmds_d(c)}"/>' for c, r_ in vec[1:]) + '</g>')
+    GEO.clear(); GEO.update(W=W, H=H, BG=BG, vec=vec, num=[], opd=[])
     # --- numerals: real font outlines (Agency FB Bold) + inline cut made with a mask: outer line / gap / centre line
     import sys; sys.path.insert(0, OUT)
     from ttf_glyphs import glyph_outline, to_path
@@ -97,7 +106,7 @@ def build(bg=True):
         glyphs.append(to_path(cons, fx)); GEO['num'].append([[fx(px, py) + (on,) for px, py, on in k] for k in cons])
     for x, ch in zip(cols[:3], "135"): put(ch, x, NT)
     for x, ch in zip(cols[:2], "24"): put(ch, x, NB)
-    put("R", cols[2], NBs, RH)
+    put("R", cols[2], NB + (NH - 105)/2, 105)      # R is the same height as the rain+snow stack, centred in the row
     gid = "".join(f'<clipPath id="gc{i}"><path d="{d}"/></clipPath>' for i, d in enumerate(glyphs))
     fills = "".join(f'<path d="{d}"/>' for d in glyphs)
     cut = "".join(f'<path d="{d}"/>' for d in glyphs)
@@ -106,10 +115,10 @@ def build(bg=True):
 <g fill="#fff">{fills}</g>
 <g fill="none" stroke="#000" stroke-width="{2*(t+gp)}" stroke-linejoin="miter" stroke-miterlimit="4">{cut}</g>
 <g fill="none" stroke="#fff" stroke-width="{2*t}" stroke-linejoin="miter" stroke-miterlimit="4">{rim}</g></mask>
-<g id="numerals" fill="{WHITE}" mask="url(#inline)"><rect x="0" y="{NT}" width="{W}" height="{NH}"/><rect x="0" y="{NBs}" width="{W}" height="{NH+SH}"/></g>''')
+<g id="numerals" fill="{WHITE}" mask="url(#inline)"><rect x="0" y="{NT}" width="{W}" height="{NH}"/><rect x="0" y="{NB}" width="{W}" height="{NH}"/></g>''')
     x4 = cols[3]
     # OPD: same Agency FB letterforms as the numbers, solid, stacked and centred in the slot
-    LH_, GAP_ = 36, 8; y0_ = NT + SH + (NH - (3*LH_ + 2*GAP_))/2; od = []
+    LH_, GAP_ = 36, 8; y0_ = NT + (NH - (3*LH_ + 2*GAP_))/2; od = []
     for i, ch in enumerate("OPD"):
         cons, upm = glyph_outline(FONT, ch); xs = [p[0] for k in cons for p in k]; ys = [p[1] for k in cons for p in k]
         s_ = LH_ / (max(ys) - min(ys)); cx_ = (min(xs) + max(xs)) / 2; yy = y0_ + i*(LH_ + GAP_)
@@ -119,20 +128,20 @@ def build(bg=True):
     # water drop: same double-line inline treatment as the numbers (outer line / gap / inner line, hollow centre)
     sD = 1.1; dd = "M0 -22 C10 -8 15 0 15 8 A15 15 0 1 1 -15 8 C-15 0 -10 -8 0 -22 Z"
     tl, gl, cl = t/sD, gp/sD, 2.7/sD
-    GEO['drop'] = (x4, BAR_E+34, sD, t, gp, 2.7)
-    sv.append(f'''<g id="rain" transform="translate({x4} {BAR_E+34}) scale({sD})"><defs><clipPath id="dropc"><path d="{dd}"/></clipPath>
+    GEO['drop'] = (x4, NB+37, sD, t, gp, 2.7)
+    sv.append(f'''<g id="rain" transform="translate({x4} {NB+37}) scale({sD})"><defs><clipPath id="dropc"><path d="{dd}"/></clipPath>
 <mask id="dropm" maskUnits="userSpaceOnUse" x="-30" y="-30" width="60" height="60"><g clip-path="url(#dropc)" fill="none" stroke-linejoin="miter" stroke-miterlimit="4">
 <path d="{dd}" stroke="#fff" stroke-width="{2*(tl+gl+cl):.2f}"/><path d="{dd}" stroke="#000" stroke-width="{2*(tl+gl):.2f}"/><path d="{dd}" stroke="#fff" stroke-width="{2*tl:.2f}"/></g></mask></defs>
 <rect x="-30" y="-30" width="60" height="60" fill="{WHITE}" mask="url(#dropm)"/></g>''')
     # snowflake: 6 squared (butt-ended) arms with branches
-    R = 26; arms = []; GEO['snow'] = (x4, BAR_E+89, [], 3.6)
+    R = 26; arms = []; GEO['snow'] = (x4, NB+92, [], 3.6)
     for k in range(6):
         a_ = math.radians(k*60 - 90); ux, uy = math.cos(a_), math.sin(a_)
         arms.append(f"M0 0 L{R*ux:.2f} {R*uy:.2f}"); GEO['snow'][2].append((0, 0, R*ux, R*uy))
         px, py = R*.6*ux, R*.6*uy
         for sgn in (-1, 1):
             aa = a_ + sgn*math.radians(60); GEO['snow'][2].append((px, py, px+R*.3*math.cos(aa), py+R*.3*math.sin(aa))); arms.append(f"M{px:.2f} {py:.2f} L{px+R*.3*math.cos(aa):.2f} {py+R*.3*math.sin(aa):.2f}")
-    sv.append(f'<path id="snow" transform="translate({x4} {BAR_E+89})" fill="none" stroke="{WHITE}" stroke-width="3.6" stroke-linecap="butt" stroke-linejoin="miter" d="{" ".join(arms)}"/>')
+    sv.append(f'<path id="snow" transform="translate({x4} {NB+92})" fill="none" stroke="{WHITE}" stroke-width="3.6" stroke-linecap="butt" stroke-linejoin="miter" d="{" ".join(arms)}"/>')
     # ---- full ThriEVe logo, taken as vector paths straight from the box-template PDF
     import json
     P = json.load(open(os.path.join(OUT, "thrieve-pdf-logo-paths.json")))[1:]     # [0] = grey page
@@ -169,8 +178,8 @@ def build(bg=True):
     P = P[:3] + newp + P[14:]
     bb = [bbox(p["d"]) for p in P]
     x0, y0 = min(q[0] for q in bb), min(q[1] for q in bb); x1, y1 = max(q[2] for q in bb), max(q[3] for q in bb)
-    LW = 2*150 + BWID + 28; sc = LW/(x1-x0); LH = (y1-y0)*sc
-    ty = (BT+BH+BB)/2 - LH/2
+    LW = 2*150 + BWID + 2*4; sc = LW/(x1-x0); LH = (y1-y0)*sc
+    ty = (BXT+BXB)/2 - LH/2; assert LH + 20 <= BOXH, LH
     paths = []; GEO['logo'] = [cx-LW/2, ty, sc, x0, y0, []]
     for i, p in enumerate(P):
         fill = ORANGE_PDF if (1 <= i <= 2 or 3 <= i < 3+len(seq) or i >= 3+len(seq)+0 and i < 3+len(seq)+3) else p["fill"]      # EV CONVERSIONS USA line is orange in the template
@@ -179,6 +188,6 @@ def build(bg=True):
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">\n' + "\n".join(sv) + '\n</svg>\n'
 
 if __name__ == "__main__":
-  for bg, name in ((True, "thrieve-gear-hub-box-on-grey.svg"), (False, "thrieve-gear-hub-box-white.svg")):
+  for bg, name in ((True, "thrieve-alt-v1-on-grey.svg"), (False, "thrieve-alt-v1-white.svg")):
     open(os.path.join(OUT, name), "w", encoding="utf-8").write(build(bg))
   print("ok")

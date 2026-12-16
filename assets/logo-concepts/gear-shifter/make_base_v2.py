@@ -1,8 +1,8 @@
 """ThriEVe gear-shifter logo (Kingshift-style H-pattern): 1 3 5 OPD / THRIEVE / 2 4 R rain+snow.
-usage: py make_gear_logo.py   -> writes SVGs next to this script.  Pure stdlib."""
+usage: py make_base_v2.py   -> writes SVGs next to this script.  Pure stdlib."""
 import math, os, re
 OUT = os.path.dirname(os.path.abspath(__file__))
-W, H = 420, 612
+W, H = 420, 641
 BG, WHITE, ORANGE, TEAL = "#717276", "#ffffff", "#f2501e", "#1cb9dc"
 ORANGE_PDF = "#ff2b00"
 
@@ -65,36 +65,25 @@ def pd(p, closed=False):
     return "M" + " L".join("%.2f %.2f" % q for q in p) + (" Z" if closed else "")
 
 GEO = {}   # final geometry, read by export_pdf.py
-KAP = 0.5523
-def rrect_cmds(x, y, w, h, r):
-    k = KAP*r
-    return [("M", x+r, y), ("L", x+w-r, y), ("C", x+w-r+k, y, x+w, y+r-k, x+w, y+r), ("L", x+w, y+h-r), ("C", x+w, y+h-r+k, x+w-r+k, y+h, x+w-r, y+h),
-            ("L", x+r, y+h), ("C", x+r-k, y+h, x, y+h-r+k, x, y+h-r), ("L", x, y+r), ("C", x, y+r-k, x+r-k, y, x+r, y), ("Z",)]
-def rail_cmds(x, y_in, y_out, w):
-    """rail with a straight end at y_in (touches the crossbar) and a round end at y_out"""
-    r = w/2; k = KAP*r; s = 1 if y_out > y_in else -1; yc = y_out - s*r
-    return [("M", x-r, y_in), ("L", x-r, yc), ("C", x-r, yc+s*k, x-k, y_out, x, y_out), ("C", x+k, y_out, x+r, yc+s*k, x+r, yc), ("L", x+r, y_in), ("Z",)]
-def cmds_d(c):
-    return " ".join(f"{t[0]}" + " ".join("%.2f" % v for v in t[1:]) for t in c)
 
 def build(bg=True):
     cx = W/2
     cols = [cx-150, cx-50, cx+50, cx+150]
-    NH = 130; NT = 28; BWID = 12; RL = 70; SH = 28; RH = 105; BOXH = 136; STK = 6; BOXR = 16
-    RT = NT + NH + 10                   # top end of the top rails
-    BXT = RT + RL; BXB = BXT + BOXH     # crossbar plate (frames the logo)
-    NB = BXB + RL + 10                  # bottom glyph row
-    BW = 2*150 + BWID + 2*22            # plate width
+    NT, NB = 28, 483                 # numeral rows (100 tall)
+    BT, BB = 168, 393                # bar rows
+    BH = 80; BWID = 12
+    SH = 28; RH = 105                # shorter bars (OPD / symbols / R) and the smaller R
+    top_bars = [(BT, BH), (BT, BH), (BT, BH), (BT+SH, BH-SH)]       # (y, height): OPD bar is shortened from the outer end
+    bot_bars = [(BB, BH), (BB, BH), (BB, BH-SH), (BB, BH-SH)]       # R and symbol bars shortened
+    BAR_E = BB + BH - SH                                              # bottom end of the shortened bars
+    NBs = NB - SH                                                     # glyph row for the shortened bottom bars
     sv = []
     if bg: sv.append(f'<rect width="{W}" height="{H}" fill="{BG}"/>')
-    plate = rrect_cmds(cx-BW/2, BXT, BW, BOXH, BOXR) + rrect_cmds(cx-BW/2+STK, BXT+STK, BW-2*STK, BOXH-2*STK, BOXR-STK)
-    vec = [(plate, "f*")]
-    top_len = [RL, RL, RL, RL-SH]; bot_len = [RL, RL, RL-SH, RL-SH]      # OPD / R / symbol rails are shorter (as in base v2)
-    for x, tl_, bl_ in zip(cols, top_len, bot_len):
-        vec.append((rail_cmds(x, BXT+STK/2, BXT-tl_, BWID), "f")); vec.append((rail_cmds(x, BXB-STK/2, BXB+bl_, BWID), "f"))
-    BAR_E = BXB + RL - SH; NBs = NB - SH
-    sv.append(f'<g id="gate" fill="{WHITE}"><path fill-rule="evenodd" d="{cmds_d(plate)}"/>' + "".join(f'<path d="{cmds_d(c)}"/>' for c, r_ in vec[1:]) + '</g>')
-    GEO.clear(); GEO.update(W=W, H=H, BG=BG, vec=vec, num=[], opd=[])
+    sv.append(f'<g id="bars" fill="{WHITE}">')
+    for x, (ty_, th_), (by_, bh_) in zip(cols, top_bars, bot_bars):
+        sv.append(f'<rect x="{x-BWID/2}" y="{ty_}" width="{BWID}" height="{th_}" rx="{BWID/2}"/><rect x="{x-BWID/2}" y="{by_}" width="{BWID}" height="{bh_}" rx="{BWID/2}"/>')
+    sv.append('</g>')
+    GEO.clear(); GEO.update(W=W, H=H, BG=BG, bars=[(x-BWID/2, y, BWID, h) for x, tb, bb in zip(cols, top_bars, bot_bars) for (y, h) in (tb, bb)], bar_r=BWID/2, num=[], opd=[])
     # --- numerals: real font outlines (Agency FB Bold) + inline cut made with a mask: outer line / gap / centre line
     import sys; sys.path.insert(0, OUT)
     from ttf_glyphs import glyph_outline, to_path
@@ -180,8 +169,8 @@ def build(bg=True):
     P = P[:3] + newp + P[14:]
     bb = [bbox(p["d"]) for p in P]
     x0, y0 = min(q[0] for q in bb), min(q[1] for q in bb); x1, y1 = max(q[2] for q in bb), max(q[3] for q in bb)
-    LW = 2*150 + BWID + 2*4; sc = LW/(x1-x0); LH = (y1-y0)*sc
-    ty = (BXT+BXB)/2 - LH/2; assert LH + 20 <= BOXH, LH
+    LW = 2*150 + BWID + 28; sc = LW/(x1-x0); LH = (y1-y0)*sc
+    ty = (BT+BH+BB)/2 - LH/2
     paths = []; GEO['logo'] = [cx-LW/2, ty, sc, x0, y0, []]
     for i, p in enumerate(P):
         fill = ORANGE_PDF if (1 <= i <= 2 or 3 <= i < 3+len(seq) or i >= 3+len(seq)+0 and i < 3+len(seq)+3) else p["fill"]      # EV CONVERSIONS USA line is orange in the template
@@ -190,6 +179,6 @@ def build(bg=True):
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">\n' + "\n".join(sv) + '\n</svg>\n'
 
 if __name__ == "__main__":
-  for bg, name in ((True, "thrieve-gate-h-pattern-v2-on-grey.svg"), (False, "thrieve-gate-h-pattern-v2-white.svg")):
+  for bg, name in ((True, "thrieve-base-v2-on-grey.svg"), (False, "thrieve-base-v2-white.svg")):
     open(os.path.join(OUT, name), "w", encoding="utf-8").write(build(bg))
   print("ok")
